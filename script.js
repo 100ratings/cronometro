@@ -164,7 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* Approved Stopword layout and portable positioning, independent of the timer engine. */
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 const POSITION_KEY = 'cronometro-position-v1';
 const PREFIX = 'STOPWORD-POS-1:';
 const DEFAULT_POSITION = Object.freeze({navYLatest:0,navYFlush:0,clockY:40,controlsY:-16,lapsY:-10});
@@ -356,17 +356,43 @@ async function checkUpdates(autoApply=false){
     }catch(_){remoteVersion=null;updateStatus='Não foi possível verificar';}
     finally{if(timeout!==null)clearTimeout(timeout);updateChecking=false;updateVersionUI();}
 }
+/* Two-finger swipe down; leave single-finger taps and all timer controls untouched. */
+function installSettingsGesture(){
+    const screen=$('clockscreen');
+    let origin=null, locked=false;
+    const clear=e=>{origin=null;locked=e.touches.length>0;};
+    screen.addEventListener('touchstart',e=>{
+        if(e.touches.length===1){origin=null;locked=false;return;}
+        if(e.touches.length!==2 || locked){origin=null;locked=true;return;}
+        origin=Array.from(e.touches,t=>({id:t.identifier,x:t.clientX,y:t.clientY}));
+        if(e.cancelable)e.preventDefault();
+    },{passive:false});
+    screen.addEventListener('touchmove',e=>{
+        if(!origin || locked || e.touches.length!==2)return;
+        if(e.cancelable)e.preventDefault();
+        const current=Array.from(e.touches);
+        const delta=origin.map(p=>{
+            const t=current.find(t=>t.identifier===p.id);
+            return t?{x:t.clientX-p.x,y:t.clientY-p.y}:null;
+        });
+        if(delta.some(d=>!d || d.y < -24 || Math.abs(d.x)>48) ||
+           Math.abs(delta[0].x-delta[1].x)>48 || Math.abs(delta[0].y-delta[1].y)>56){
+            origin=null;locked=true;return;
+        }
+        if(delta.every(d=>d.y>=64 && Math.abs(d.x)<=Math.max(24,d.y*.65))){
+            origin=null;locked=true;openSettings();
+        }
+    },{passive:false});
+    screen.addEventListener('touchend',clear,{passive:true});
+    screen.addEventListener('touchcancel',clear,{passive:true});
+    // Accessible desktop alternative, not triggered by touch or mouse taps.
+    $('icon-stopwatch').addEventListener('keydown',e=>{
+        if(e.key==='Enter' || e.key===' '){e.preventDefault();openSettings();}
+    });
+}
 function initInterface(){
     loadPositions();applyPositions();
-    // Triple tap (also on the time) opens settings, without adding visible chrome.
-    let taps=[];
-    const handleTap=e=>{
-        if(e.detail===0&&e.currentTarget===$('icon-stopwatch')){taps=[];openSettings();return;}
-        const now=Date.now();taps.push(now);taps=taps.filter(t=>now-t<800);
-        if(taps.length>=3){taps=[];openSettings();}
-    };
-    $('timeDisplay').addEventListener('click',handleTap);
-    $('icon-stopwatch').addEventListener('click',handleTap);
+    installSettingsGesture();
     $('set-done').addEventListener('click',closeSettings);
     $('settings-position').addEventListener('click',openLivePosition);
     $('checkUpdatesBtn').addEventListener('click',()=>checkUpdates(false));
