@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Fullscreen (aciona no ícone do relógio mundial, apenas Android)
     const toggleFullScreen = () => {
         if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen();
+            document.documentElement.requestFullscreen?.()?.catch?.(()=>{});
         } else {
             if (document.exitFullscreen) document.exitFullscreen();
         }
@@ -40,15 +40,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return { minutes, seconds, hundredths };
     }
 
+    // Fixed text nodes maintain the same geometry at every centisecond.
+    const groups=['cl-g1','cl-g2','cl-g3'].map(id=>document.getElementById(id));
     function updateDisplay(displayTime) {
-        const parts = getTimeParts(displayTime);
-        // ÚNICA MUDANÇA: de "." para ","
-        const newHTML = `<span class="time-part minutes">${parts.minutes}</span><span class="time-part colon">:</span><span class="time-part seconds">${parts.seconds}</span><span class="time-part comma">,</span><span class="time-part hundredths">${parts.hundredths}</span>`;
-        timeDisplay.innerHTML = newHTML;
-
-        // Atualiza a “Volta 1” se visível
-        if (lapsContainer.style.display !== 'none' && lapTimeDisplay) {
-            lapTimeDisplay.innerHTML = newHTML;
+        const { minutes, seconds, hundredths } = getTimeParts(displayTime);
+        const values=[minutes, seconds, hundredths];
+        groups.forEach((el,i)=>{ if(el.textContent!==values[i])el.textContent=values[i]; });
+        if(lapsContainer.style.display !== 'none' && lapTimeDisplay) {
+            lapTimeDisplay.textContent=minutes+':'+seconds+','+hundredths;
         }
     }
 
@@ -96,6 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
         startStopBtn.classList.add('stop');
         resetLapBtn.textContent = 'Volta';
         resetLapBtn.disabled = false;
+        resetLapBtn.classList.remove('dim');
     }
 
     function stopTimer() {
@@ -137,6 +137,7 @@ document.addEventListener('DOMContentLoaded', () => {
         startStopBtn.classList.add('start');
         resetLapBtn.textContent = 'Zerar';
         resetLapBtn.disabled = true;
+        resetLapBtn.classList.add('dim');
     }
 
     // --- Eventos ---
@@ -156,19 +157,222 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Inicialização ---
     lapsContainer.style.display = 'none';
     resetLapBtn.disabled = true;
+        resetLapBtn.classList.add('dim');
     updateDisplay(0);
 
-    // --- PWA: Service Worker ---
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            // Use caminho relativo (GitHub Pages): ./sw.js
-            navigator.serviceWorker.register('./sw.js')
-                .then(registration => {
-                    console.log('ServiceWorker registrado com escopo:', registration.scope);
-                })
-                .catch(err => {
-                    console.log('Falha ao registrar ServiceWorker:', err);
-                });
-        });
+    initInterface();
+});
+
+/* Approved Stopword layout and portable positioning, independent of the timer engine. */
+const VERSION = '2.0.0';
+const POSITION_KEY = 'cronometro-position-v1';
+const PREFIX = 'STOPWORD-POS-1:';
+const DEFAULT_POSITION = Object.freeze({navYLatest:0,navYFlush:0,clockY:40,controlsY:-16,lapsY:-10});
+const LIMITS = {navYLatest:[-80,160],navYFlush:[-40,160],clockY:[-140,140],controlsY:[-80,80],lapsY:[-80,80]};
+const $ = id => document.getElementById(id);
+let positions = {...DEFAULT_POSITION};
+function validatePositions(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (Object.keys(value).length !== Object.keys(LIMITS).length) return null;
+    const result = {};
+    for (const [key, [min,max]] of Object.entries(LIMITS)) {
+        const n=value[key];
+        if (!Object.prototype.hasOwnProperty.call(value,key) || !Number.isInteger(n) || n<min || n>max) return null;
+        result[key]=n;
     }
-}); // End DOMContentLoaded
+    return result;
+}
+function loadPositions() {
+    try { const saved=validatePositions(JSON.parse(localStorage.getItem(POSITION_KEY))); if(saved)positions=saved; } catch (_) {}
+}
+function savePositions(value=positions) {
+    try { localStorage.setItem(POSITION_KEY,JSON.stringify(value)); return true; } catch (_) { return false; }
+}
+function applyPositions() {
+    const root = document.documentElement.style;
+    root.setProperty('--nav-y',positions.navYLatest+'px');
+    root.setProperty('--clock-y',positions.clockY+'px');
+    root.setProperty('--controls-y',positions.controlsY+'px');
+    root.setProperty('--laps-y',positions.lapsY+'px');
+}
+function exportPosition(){return PREFIX+JSON.stringify(positions);}
+function importPosition(text) {
+    const code=String(text||'').trim();
+    if(!code.startsWith(PREFIX)||code.length>1000)return 'invalid';
+    try {
+        const next=validatePositions(JSON.parse(code.slice(PREFIX.length)));
+        if(!next)return 'invalid';
+        if(!savePositions(next))return 'error';
+        positions=next;applyPositions();return 'saved';
+    }catch(_){return 'invalid';}
+}
+function fitTime(){
+    const device=$('device'), time=$('timeDisplay'), inner=$('cl-inner');
+    const width=device.clientWidth||390, height=device.clientHeight||844, avail=width-40;
+    let size=Math.round(Math.min(width*.208,height*.145,112));
+    time.style.fontSize=size+'px';
+    let guard=0;
+    while(inner.getBoundingClientRect().width>avail&&size>20&&guard++<60){size-=2;time.style.fontSize=size+'px';}
+}
+function showStableLayout(){
+    const dev=$('device');
+    let previous='',stable=0,frames=0;
+    const measure=()=>{
+        fitTime();
+        const rects=[dev,$('safe-measure'),$('timeDisplay'),$('cl-controls'),$('cl-rule'),$('cl-tabs')].map(el=>{
+            const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(n=>Math.round(n*10)/10).join(',');
+        });
+        const now=rects.join('|');
+        stable=now===previous?stable+1:0;previous=now;
+        if(stable>=2 || ++frames>=24) dev.classList.add('ready');
+        else requestAnimationFrame(measure);
+    };
+    requestAnimationFrame(measure);
+}
+const PARTS = [
+    {key:'navYLatest',label:'Barra inferior',up:1},
+    {key:'clockY',label:'Cronômetro inteiro',up:-1},
+    {key:'controlsY',label:'Botões',up:-1},
+    {key:'lapsY',label:'Linha e voltas',up:-1}
+];
+function openSettings(){
+    $('settings').inert=false;$('settings').classList.add('show');$('clockscreen').inert=true;
+    $('set-done').focus({preventScroll:true});updateVersionUI();
+}
+function closeSettings(){
+    $('settings').classList.remove('show');$('settings').inert=true;$('clockscreen').inert=false;
+    $('icon-stopwatch').focus({preventScroll:true});
+}
+function openLivePosition(){
+    const panel=$('live-position');
+    $('settings').classList.remove('show');$('settings').inert=true;
+    panel.innerHTML=`
+      <div class="live-row">
+        <select id="live-part" aria-label="Elemento">${PARTS.map(p=>'<option value="'+p.key+'">'+p.label+'</option>').join('')}</select>
+        <output id="live-value" for="live-offset"></output>
+        <button type="button" id="live-done">Concluído</button>
+      </div>
+      <input type="range" step="1" class="range" id="live-offset" aria-label="Posição" aria-describedby="live-value">
+      <div class="nudge">
+        <button type="button" id="live-up">Cima 1 px</button>
+        <button type="button" id="live-down">Baixo 1 px</button>
+        <button type="button" id="live-reset">Restaurar</button>
+      </div>
+      <div class="nudge live-actions">
+        <button type="button" id="live-save">Salvar</button>
+        <button type="button" id="live-export">Exportar</button>
+        <button type="button" id="live-import">Importar</button>
+      </div>
+      <div class="live-transfer hidden" id="live-transfer">
+        <textarea id="live-code" rows="3" maxlength="1000" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Código de posição"></textarea>
+        <div class="nudge">
+          <button type="button" id="live-transfer-action"></button>
+          <button type="button" id="live-transfer-close">Fechar</button>
+        </div>
+      </div>
+      <div class="live-status" id="live-status" role="status" aria-live="polite"></div>`;
+    panel.classList.remove('hidden');
+    const part=$('live-part'), input=$('live-offset'), code=$('live-code'), transfer=$('live-transfer'), transferAction=$('live-transfer-action');
+    let mode='';
+    const status=msg=>{$('live-status').textContent=msg;};
+    const current=()=>PARTS.find(p=>p.key===part.value);
+    const sync=()=>{
+        const c=current(), [min,max]=LIMITS[c.key], v=positions[c.key];
+        input.min=min;input.max=max;input.value=v;
+        $('live-value').textContent=(v>0?'+':'')+v+' px';
+        $('live-up').disabled=v+c.up<min||v+c.up>max;
+        $('live-down').disabled=v-c.up<min||v-c.up>max;
+    };
+    const change=v=>{
+        const c=current(),[min,max]=LIMITS[c.key];
+        positions[c.key]=Math.min(max,Math.max(min,v));
+        applyPositions();sync();savePositions();
+        if(mode==='export')code.value=exportPosition();status('');
+    };
+    const closeTransfer=()=>{mode='';code.blur();code.value='';transfer.classList.add('hidden');status('');};
+    const openTransfer=v=>{
+        mode=v;code.readOnly=v==='export';code.value=v==='export'?exportPosition():'';
+        code.placeholder=v==='import'?'Cole o código aqui':'';
+        transferAction.textContent=v==='export'?'Copiar código':'Aplicar ajustes';
+        transfer.classList.remove('hidden');status(v==='export'?'Copie o código para guardar os ajustes':'');
+    };
+    part.addEventListener('change',sync);
+    input.addEventListener('input',()=>change(input.valueAsNumber));
+    $('live-up').onclick=()=>change(positions[current().key]+current().up);
+    $('live-down').onclick=()=>change(positions[current().key]-current().up);
+    $('live-reset').onclick=()=>change(DEFAULT_POSITION[current().key]);
+    $('live-save').onclick=()=>status(savePositions()?'Ajustes salvos ✓':'Não foi possível salvar');
+    $('live-export').onclick=()=>openTransfer('export');
+    $('live-import').onclick=()=>openTransfer('import');
+    $('live-transfer-close').onclick=closeTransfer;
+    transferAction.onclick=async()=>{
+        if(mode==='import'){
+            const result=importPosition(code.value);
+            if(result==='invalid'){status('Código inválido, nenhum ajuste foi alterado');return;}
+            if(result==='error'){status('Não foi possível salvar');return;}
+            closeTransfer();sync();status('Ajustes importados e salvos ✓');return;
+        }
+        const value=code.value;let copied=false;
+        try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(value);copied=true;}}catch(_){}
+        if(mode!=='export'||code.value!==value)return;
+        if(!copied){code.focus({preventScroll:true});code.select();code.setSelectionRange(0,value.length);try{copied=document.execCommand('copy');}catch(_){}}
+        status(copied?'Código copiado ✓':'Selecione e copie o código manualmente');
+    };
+    $('live-done').onclick=()=>{closeTransfer();panel.classList.add('hidden');openSettings();};
+    sync();part.focus({preventScroll:true});
+}
+/* Update contract from the attached specification: startup only + explicit manual check. */
+let remoteVersion=null, updateReloading=false, updateChecking=false, updateStatus='Verificando…';
+function compareVersions(a,b){
+    const A=String(a).split('.').map(Number),B=String(b).split('.').map(Number);
+    for(let i=0;i<Math.max(A.length,B.length);i++){const x=A[i]||0,y=B[i]||0;if(x>y)return 1;if(x<y)return -1;}
+    return 0;
+}
+function updateAvailable(){return !!remoteVersion&&compareVersions(remoteVersion,VERSION)>0;}
+function updateVersionUI(){
+    $('versionText').textContent='v'+VERSION;
+    $('updateState').textContent=updateStatus;
+    $('checkUpdatesBtn').disabled=updateChecking||updateReloading;
+    $('updateBtn').disabled=!updateAvailable()||updateChecking||updateReloading;
+}
+function updateApp(){
+    if(updateReloading||!updateAvailable())return;
+    updateReloading=true;updateVersionUI();
+    const url=new URL('./',location.href);url.searchParams.set('v',remoteVersion);url.searchParams.set('t',String(Date.now()));
+    window.location.replace(url.href);
+}
+async function checkUpdates(autoApply=false){
+    if(updateChecking||updateReloading)return;
+    updateChecking=true;updateStatus='Verificando…';updateVersionUI();
+    const controller=typeof AbortController!=='undefined'?new AbortController():null;
+    const timeout=controller?setTimeout(()=>controller.abort(),6000):null;
+    try{
+        const opts={cache:'no-store'};if(controller)opts.signal=controller.signal;
+        const response=await fetch('./version.json?check='+Date.now(),opts);
+        if(!response.ok)throw Error('HTTP '+response.status);
+        const data=await response.json();if(!data||typeof data.version!=='string'||!/^\d+\.\d+\.\d+$/.test(data.version))throw Error('Versão inválida');
+        remoteVersion=data.version;updateStatus=updateAvailable()?'Nova versão disponível':'Atualizado';
+        if(autoApply&&updateAvailable()&&new URL(location.href).searchParams.get('v')!==remoteVersion)updateApp();
+    }catch(_){remoteVersion=null;updateStatus='Não foi possível verificar';}
+    finally{if(timeout!==null)clearTimeout(timeout);updateChecking=false;updateVersionUI();}
+}
+function initInterface(){
+    loadPositions();applyPositions();
+    // Triple tap (also on the time) opens settings, without adding visible chrome.
+    let taps=[];
+    const handleTap=e=>{
+        if(e.detail===0&&e.currentTarget===$('icon-stopwatch')){taps=[];openSettings();return;}
+        const now=Date.now();taps.push(now);taps=taps.filter(t=>now-t<800);
+        if(taps.length>=3){taps=[];openSettings();}
+    };
+    $('timeDisplay').addEventListener('click',handleTap);
+    $('icon-stopwatch').addEventListener('click',handleTap);
+    $('set-done').addEventListener('click',closeSettings);
+    $('settings-position').addEventListener('click',openLivePosition);
+    $('checkUpdatesBtn').addEventListener('click',()=>checkUpdates(false));
+    $('updateBtn').addEventListener('click',updateApp);
+    let resizePending=false;
+    window.addEventListener('resize',()=>{if(!resizePending){resizePending=true;requestAnimationFrame(()=>{resizePending=false;fitTime();});}});
+    showStableLayout();
+    checkUpdates(true);
+}

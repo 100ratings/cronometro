@@ -1,71 +1,56 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black">
-    <meta name="apple-mobile-web-app-title" content="Cronômetro">
-    <meta name="theme-color" content="#000000">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
-    <title>Cronômetro</title>
-
-    <link rel="stylesheet" href="./style.css">
-    <link rel="manifest" href="./manifest.json">
-
-    <!-- Ícones externos para iOS / splash -->
-    <link rel="apple-touch-icon" href="https://rostamimagic.com/sw2/icons/icon-192x192.png">
-    <link rel="apple-touch-startup-image" href="https://rostamimagic.com/sw2/icons/icon-512x512.png">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Relógio">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Cronômetro</title>
+  <link rel="stylesheet" href="./style.css?v=2.0.0">
+  <link rel="manifest" href="./manifest.json?v=2.0.0">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/app-32.png?v=2.0.0">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/app-180.png?v=2.0.0">
+  <script src="./script.js?v=2.0.0" defer></script>
 </head>
 <body>
-    <div class="stopwatch-container">
-        <div class="time-display" id="timeDisplay">00:00,00</div>
-
-        <div class="controls">
-            <button id="resetLapBtn" class="control-button reset-lap" disabled>Volta</button>
-
-            <div class="indicator-dots">
-                <span class="indicator-dot dot-white"></span>
-                <span class="indicator-dot dot-grey"></span>
-            </div>
-
-            <button id="startStopBtn" class="control-button start">Iniciar</button>
+  <div id="safe-measure" aria-hidden="true"></div>
+  <main id="device" class="ios-latest clock-open">
+    <section id="clockscreen" aria-label="Cronômetro">
+      <div id="timeDisplay"><span id="cl-inner"><span id="cl-g1">00</span><em>:</em><span id="cl-g2">00</span><em class="sep">,</em><span id="cl-g3">00</span></span></div>
+      <div id="cl-controls">
+        <button type="button" id="resetLapBtn" class="cl-btn reset-lap dim" disabled>Volta</button>
+        <div id="cl-dots" aria-hidden="true"><i class="on"></i><i></i></div>
+        <button type="button" id="startStopBtn" class="cl-btn start">Iniciar</button>
+      </div>
+      <div id="cl-rule"></div>
+      <div id="cl-laps" class="laps" style="display:none">
+        <div class="cl-lap live"><span>Volta 1</span><span id="lapTimeDisplay">00:00,00</span></div>
+      </div>
+      <nav id="cl-tabs" aria-label="Navegação">
+      <button type="button" id="icon-world-clock" class="cl-tab"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="10.5"></circle><ellipse cx="14" cy="14" rx="4.4" ry="10.5"></ellipse><path d="M3.9 10.6h20.2M3.9 17.4h20.2"></path></svg><span>Relógio</span></button>
+      <button type="button" id="icon-alarms" class="cl-tab"><svg viewBox="0 0 28 28"><circle cx="14" cy="15" r="9"></circle><path d="M14 10.5V15l3 2.2"></path><path d="M4.6 7.4a5.6 5.6 0 0 1 5-3.2M23.4 7.4a5.6 5.6 0 0 0-5-3.2"></path></svg><span>Alarmes</span></button>
+      <button type="button" id="icon-stopwatch" class="cl-tab sel" aria-label="Cronômetro, três toques para abrir ajustes" aria-current="page"><svg viewBox="0 0 28 28" class="fill"><circle cx="14" cy="15.5" r="9.6"></circle><path d="M14 15.5V9.6" class="hand"></path><rect x="11.6" y="2.2" width="4.8" height="2.5" rx="1.1"></rect><rect x="12.8" y="4" width="2.4" height="2.4"></rect><path d="M21.4 7.2l2.1-2.1" class="stem"></path></svg><span>Cronômetro</span></button>
+      <button type="button" id="icon-timers" class="cl-tab"><svg viewBox="0 0 28 28"><circle cx="14" cy="15" r="9.4"></circle><path d="M14 15V9.4"></path><path d="M20.6 6.6l2-2"></path></svg><span>Timers</span></button>
+      </nav>
+    </section>
+    <section id="settings" aria-label="Ajustes" inert>
+      <header class="set-top"><h2>Ajustes</h2><button type="button" id="set-done" class="set-done">Concluído</button></header>
+      <div class="grp">
+        <div class="lbl">Posição</div>
+        <div class="card"><div class="row"><button type="button" id="settings-position">Ajustar posição ao vivo</button></div></div>
+      </div>
+      <div class="grp">
+        <div class="lbl">Atualizações</div>
+        <div class="card">
+          <div class="row"><div class="rl-wrap"><div class="rlbl">Versão instalada</div><div class="rsub" id="updateState" role="status" aria-live="polite">Verificando…</div></div><span id="versionText">v2.0.0</span></div>
+          <div class="row"><div class="nudge update-actions"><button id="checkUpdatesBtn" type="button">Verificar</button><button id="updateBtn" type="button" disabled>Atualizar aplicativo</button></div></div>
         </div>
-
-        <!-- Evita flash da área de voltas -->
-        <div class="laps" style="display:none;">
-            <div class="lap-entry current-lap">
-                <span>Volta 1</span>
-                <span class="lap-time" id="lapTimeDisplay"></span>
-            </div>
-        </div>
-    </div>
-
-    <nav class="bottom-nav">
-      <a href="#" class="nav-item">
-        <span class="nav-icon" id="icon-world-clock"
-              style="--icon-mask: url('./icons/world-clock.svg');"></span>
-        <span class="nav-label">Relógio</span>
-      </a>
-      <a href="#" class="nav-item">
-        <span class="nav-icon" id="icon-alarms"
-              style="--icon-mask: url('./icons/alarms.svg');"></span>
-        <span class="nav-label">Alarmes</span>
-      </a>
-      <a href="#" class="nav-item active">
-        <span class="nav-icon" id="icon-stopwatch"
-              style="--icon-mask: url('./icons/stopwatch-icon.svg');"></span>
-        <span class="nav-label">Cronômetro</span>
-      </a>
-      <a href="#" class="nav-item">
-        <span class="nav-icon" id="icon-timers"
-              style="--icon-mask: url('./icons/timers.svg');"></span>
-        <span class="nav-label">Timers</span>
-      </a>
-    </nav>
-
-    <script src="./script.js"></script>
+      </div>
+    </section>
+    <section id="live-position" class="hidden" aria-label="Ajustar posição"></section>
+  </main>
 </body>
 </html>
-
-
