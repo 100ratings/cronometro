@@ -5,7 +5,7 @@
   --clock-y:1px;
   --nav-y:-4px;
   --controls-y:-2px;
-  --laps-y:-1px;
+  --laps-y:-3px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

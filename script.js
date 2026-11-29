@@ -164,10 +164,10 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* Approved Stopword layout and portable positioning, independent of the timer engine. */
-const VERSION = '2.0.2';
+const VERSION = '2.0.3';
 const POSITION_KEY = 'cronometro-position-v1';
 const PREFIX = 'STOPWORD-POS-1:';
-const DEFAULT_POSITION = Object.freeze({navYLatest:-4,navYFlush:0,clockY:1,controlsY:-2,lapsY:-1});
+const DEFAULT_POSITION = Object.freeze({navYLatest:-4,navYFlush:0,clockY:1,controlsY:-2,lapsY:-3});
 const LIMITS = {navYLatest:[-80,160],navYFlush:[-40,160],clockY:[-140,140],controlsY:[-80,80],lapsY:[-80,80]};
 const $ = id => document.getElementById(id);
 let positions = {...DEFAULT_POSITION};
