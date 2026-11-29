@@ -2,10 +2,10 @@
 :root{
   --sf: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   --roboto: "Roboto", "Google Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --clock-y:40px;
-  --nav-y:0px;
-  --controls-y:-16px;
-  --laps-y:-10px;
+  --clock-y:1px;
+  --nav-y:-4px;
+  --controls-y:-2px;
+  --laps-y:-1px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
